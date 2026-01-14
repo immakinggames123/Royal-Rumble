@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Royal Rumble: Barbarians!</title>
+    <style>
+        :root { 
+            --p-color: #2ecc71; --e-color: #e67e22; --elixir: #9b59b6; 
+            --gold: #f1c40f; --double-elixir: #ff00ff;
+        }
+        body { margin: 0; background: #000; display: flex; flex-direction: column; align-items: center; font-family: 'Segoe UI', sans-serif; color: white; overflow: hidden; }
+        
+        #menu-overlay {
+            position: absolute; width: 100%; height: 100%; 
+            background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)), url('https://images.unsplash.com/photo-1599408162165-8b753ca29f27?auto=format&fit=crop&q=80&w=1000');
+            background-size: cover; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .menu-card {
+            background: rgba(20, 20, 30, 0.9); border: 3px solid var(--gold); border-radius: 25px;
+            padding: 50px; box-shadow: 0 0 60px rgba(0,0,0,1); text-align: center;
+            backdrop-filter: blur(10px); border-bottom: 8px solid #b8860b;
+        }
+        h1 { font-size: 4rem; margin: 0; color: var(--gold); text-shadow: 3px 3px 0 #5d4a0b; }
+
+        #game-over-overlay, #announcement-overlay {
+            position: absolute; width: 100%; height: 100%; pointer-events: none;
+            z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        }
+        #game-over-overlay { background: rgba(0,0,0,0.95); pointer-events: all; }
+        .hidden { display: none !important; }
+
+        .flash-text {
+            font-size: 5rem; font-weight: 900; color: var(--double-elixir);
+            text-shadow: 0 0 20px white; animation: flash 1.5s forwards;
+        }
+        @keyframes flash {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+
+        .btn { padding: 15px 30px; margin: 10px; border: none; border-radius: 12px; font-weight: 800; cursor: pointer; color: #fff; text-transform: uppercase; }
+        .btn-easy { background: #27ae60; } .btn-med { background: #2980b9; } .btn-hard { background: #c0392b; }
+        
+        #game-info { width: 400px; display: flex; justify-content: space-between; padding: 15px; font-size: 2rem; font-weight: 900; background: #222; border-bottom: 4px solid var(--gold); }
+        
+        canvas { border: 6px solid #111; box-shadow: 0 0 40px rgba(0,0,0,0.9); cursor: crosshair; }
+        
+        /* UI Layout */
+        #ui-container { display: flex; align-items: flex-end; gap: 20px; margin-top: 15px; }
+        #next-preview { width: 70px; height: 90px; background: #222; border: 2px solid #555; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; opacity: 0.8; }
+        #next-preview::after { content: "NEXT"; position: absolute; bottom: -20px; font-size: 10px; color: #888; letter-spacing: 2px; }
+
+        #ui-bottom { width: 450px; }
+        #elixir-bar { width: 100%; height: 26px; background: #111; border-radius: 13px; overflow: hidden; border: 3px solid #333; }
+        #elixir-fill { height: 100%; background: linear-gradient(90deg, #9b59b6, #d980fa); width: 0%; transition: width 0.1s; }
+        .elixir-double #elixir-fill { background: linear-gradient(90deg, #ff00ff, #ff80ff); box-shadow: 0 0 15px #ff00ff; }
+
+        #hand { display: flex; gap: 10px; margin-top: 15px; justify-content: center; }
+        .card { width: 85px; height: 110px; background: #34495e; border: 3px solid #222; border-radius: 12px; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.2s; }
+        .card.selected { border-color: var(--gold); transform: translateY(-12px); box-shadow: 0 5px 15px var(--gold); }
+        .card.disabled { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+        .cost-tag { position: absolute; top: -8px; left: -8px; background: var(--elixir); width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; font-weight: bold; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div id="announcement-overlay" class="hidden"></div>
+
+    <div id="menu-overlay">
+        <div class="menu-card">
+            <h1>ROYAL RUMBLE</h1>
+            <p style="letter-spacing: 3px; color: #bdc3c7;">BARBARIAN HORDE UPDATE</p>
+            <div style="margin-bottom: 20px;">
+                <select id="realm-choice" class="btn btn-med" style="width: 100%;">
+                    <option value="forest">🌳 Emerald Forest</option>
+                    <option value="lava">🔥 Molten Core</option>
+                    <option value="ice">❄️ Frozen Tundra</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn btn-easy" onclick="startGame('easy')">Apprentice</button>
+                <button class="btn btn-med" onclick="startGame('medium')">Warrior</button>
+                <button class="btn btn-hard" onclick="startGame('hard')">Champion</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-overlay" class="hidden">
+        <h1 id="result-text">VICTORY</h1>
+        <div style="font-size: 4rem; margin: 20px;" id="crown-icons"></div>
+        <div id="score-text" style="font-size: 2.5rem; color: var(--gold);"></div>
+        <button class="btn btn-med" onclick="location.reload()">Back to Menu</button>
+    </div>
+
+    <div id="game-info">
+        <div id="p-score">0</div>
+        <div id="timer">02:00</div>
+        <div id="e-score">0</div>
+    </div>
+
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+    <div id="ui-container">
+        <div id="next-preview"></div>
+        <div id="ui-bottom">
+            <div id="elixir-bar"><div id="elixir-fill"></div></div>
+            <div id="hand"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const CARDS = {
+            knight:  { name: "Knight", cost: 3, hp: 950, dmg: 55, range: 20, speed: 0.6, icon: "⚔️", size: 1.0 },
+            archer:  { name: "Archer", cost: 3, hp: 300, dmg: 48, range: 145, speed: 0.8, icon: "🏹", size: 0.85 },
+            giant:   { name: "Giant", cost: 5, hp: 2400, dmg: 130, range: 20, speed: 0.35, icon: "👹", size: 1.8, buildingOnly: true },
+            pekka:   { name: "P.E.K.K.A", cost: 7, hp: 2200, dmg: 380, range: 25, speed: 0.3, icon: "🤖", size: 2.1 },
+            inferno: { name: "Inferno", cost: 4, hp: 800, dmg: 2, range: 160, speed: 0, icon: "🔥", size: 1.4, isBuilding: true },
+            skeleton:{ name: "Skeleton", cost: 1, hp: 80, dmg: 40, range: 20, speed: 1.0, icon: "💀", size: 0.65 },
+            fireball:{ name: "Fireball", cost: 4, dmg: 450, radius: 60, icon: "☄️", isSpell: true },
+            barbs:   { name: "Barbs", cost: 5, icon: "🧔", isMulti: true, count: 6, unitData: { hp: 450, dmg: 35, range: 20, speed: 0.55, icon: "🧔", size: 0.85 } }
+        };
+
+        const MAPS = {
+            forest: { bg: '#4e7e4a', river: '#2980b9', bridge: '#636e72' },
+            lava:   { bg: '#2d3436', river: '#d35400', bridge: '#1e272e' },
+            ice:    { bg: '#ced6e0', river: '#74b9ff', bridge: '#ffffff' }
+        };
+
+        let state = {
+            running: false,
+            difficulty: 'medium',
+            map: MAPS.forest,
+            timeLeft: 120,
+            suddenDeath: false,
+            isDoubleElixir: false,
+            elixir: 5,
+            playerCrowns: 0,
+            enemyCrowns: 0,
+            selectedCard: null,
+            deck: Object.keys(CARDS),
+            hand: [],
+            units: [],
+            towers: [],
+            activeSpells: []
+        };
+
+        class Entity {
+            constructor(x, y, team, data) {
+                this.x = x; this.y = y; this.team = team;
+                this.data = data;
+                this.hp = data.hp; this.maxHp = data.hp;
+                this.alive = true; this.target = null; this.cooldown = 0;
+                this.infernoDmg = data.dmg;
+            }
+            update() {
+                if (this.data.isBuilding && this.alive) {
+                    this.hp -= 0.4;
+                    if (this.hp <= 0) this.alive = false;
+                }
+                if (!this.alive) return;
+                if (this.data.speed === 0) { this.attackLogic(); return; } 
+                this.target = this.getNearestTarget();
+                if (!this.target) return;
+                const d = Math.hypot(this.target.x - this.x, this.target.y - this.y);
+                if (d <= this.data.range + 10) this.attackLogic();
+                else {
+                    this.x += ((this.target.x - this.x) / d) * this.data.speed;
+                    this.y += ((this.target.y - this.y) / d) * this.data.speed;
+                }
+            }
+            getNearestTarget() {
+                let targets = [];
+                const opposingTowers = this.team === 'p' ? state.towers.filter(t => t.team === 'e') : state.towers.filter(t => t.team === 'p');
+                targets.push(...opposingTowers.filter(t => t.alive));
+                if (!this.data.buildingOnly) targets.push(...state.units.filter(u => u.team !== this.team && u.alive));
+                let closest = null, minD = Infinity;
+                targets.forEach(t => {
+                    const d = Math.hypot(t.x - this.x, t.y - this.y);
+                    if (d < minD) { minD = d; closest = t; }
+                });
+                return closest;
+            }
+            attackLogic() {
+                const ct = this.getNearestTarget();
+                if (!ct || Math.hypot(ct.x - this.x, ct.y - this.y) > this.data.range + 25) {
+                    this.target = null; this.infernoDmg = this.data.dmg; return;
+                }
+                this.target = ct;
+                if (this.cooldown > 0) { this.cooldown--; return; }
+                if (this.data.name === "Inferno") {
+                    this.infernoDmg = Math.min(this.infernoDmg + 1.0, 45);
+                    this.target.takeDamage(this.infernoDmg);
+                    this.cooldown = 4;
+                } else {
+                    this.target.takeDamage(this.data.dmg);
+                    this.cooldown = 60;
+                }
+            }
+            takeDamage(amt) {
+                this.hp -= amt;
+                if (this.hp <= 0) { this.hp = 0; this.alive = false; }
+            }
+            draw() {
+                if (!this.alive) return;
+                const s = this.data.size * 20;
+                if (this.data.name === "Inferno" && this.target) {
+                    ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.target.x, this.target.y);
+                    ctx.strokeStyle = `rgb(255, ${Math.max(0, 255 - (this.infernoDmg * 5))}, 0)`;
+                    ctx.lineWidth = 2 + (this.infernoDmg / 8); ctx.stroke();
+                }
+                ctx.font = `${s * 1.5}px Arial`; ctx.textAlign = "center";
+                ctx.fillText(this.data.icon, this.x, this.y + s/2);
+                const barW = s * 2;
+                ctx.fillStyle = "#000"; ctx.fillRect(this.x - barW/2, this.y - s - 10, barW, 6);
+                ctx.fillStyle = this.team === 'p' ? "#2ecc71" : "#e67e22";
+                ctx.fillRect(this.x - barW/2, this.y - s - 10, barW * (this.hp/this.maxHp), 6);
+            }
+        }
+
+        class Tower extends Entity {
+            constructor(x, y, team, isKing) {
+                super(x, y, team, { hp: isKing ? 3500 : 1800, dmg: 45, range: 160, speed: 0, icon: isKing ? "🏰" : "🗼", size: isKing ? 2.6 : 1.9 });
+                this.isKing = isKing;
+            }
+            takeDamage(amt) {
+                super.takeDamage(amt);
+                if (!this.alive) {
+                    if (this.team === 'p') state.enemyCrowns++; else state.playerCrowns++;
+                    updateScore();
+                    if (this.isKing || state.suddenDeath) endGame();
+                }
+            }
+            draw() {
+                if (!this.alive) {
+                    ctx.font = "40px Arial"; ctx.textAlign = "center";
+                    ctx.fillText("🏚️", this.x, this.y + 10);
+                    ctx.font = "20px Arial"; ctx.fillText("🔥", this.x, this.y - 15);
+                    return;
+                }
+                super.draw();
+            }
+        }
+
+        class FireballSpell {
+            constructor(tx, ty) {
+                this.tx = tx; this.ty = ty; this.y = -50; this.x = tx; this.speed = 8; this.impacted = false; this.timer = 30;
+            }
+            update() {
+                if (!this.impacted) {
+                    this.y += this.speed;
+                    if (this.y >= this.ty) { this.impacted = true; this.triggerExplosion(); }
+                } else this.timer--;
+            }
+            triggerExplosion() {
+                [...state.units, ...state.towers].forEach(t => {
+                    if (t.alive && Math.hypot(t.x - this.tx, t.y - this.ty) < CARDS.fireball.radius) t.takeDamage(CARDS.fireball.dmg);
+                });
+            }
+            draw() {
+                if (!this.impacted) { ctx.font = "40px Arial"; ctx.fillText("☄️", this.x, this.y); }
+                else if (this.timer > 0) {
+                    ctx.beginPath(); ctx.arc(this.tx, this.ty, CARDS.fireball.radius * (1 - this.timer/30), 0, Math.PI*2);
+                    ctx.fillStyle = `rgba(255, 69, 0, ${this.timer/30})`; ctx.fill();
+                    ctx.font = "30px Arial"; ctx.fillText("💥", this.tx, this.ty);
+                }
+            }
+        }
+
+        function announce(text) {
+            const el = document.getElementById('announcement-overlay');
+            el.innerHTML = `<div class="flash-text">${text}</div>`;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 2000);
+        }
+
+        function startGame(diff) {
+            state.difficulty = diff;
+            state.map = MAPS[document.getElementById('realm-choice').value];
+            document.getElementById('menu-overlay').classList.add('hidden');
+            state.towers = [
+                new Tower(80, 500, 'p', false), new Tower(200, 540, 'p', true), new Tower(320, 500, 'p', false),
+                new Tower(80, 100, 'e', false), new Tower(200, 60, 'e', true), new Tower(320, 100, 'e', false)
+            ];
+            // Shuffle deck and fill hand
+            state.deck = state.deck.sort(() => Math.random() - 0.5);
+            for(let i=0; i<4; i++) state.hand.push(state.deck.shift());
+            
+            state.running = true;
+            renderHand();
+            requestAnimationFrame(tick);
+        }
+
+        function tick() {
+            if (!state.running) return;
+
+            if (Math.random() < 0.016) {
+                state.timeLeft--;
+                if (state.timeLeft === 60 && !state.isDoubleElixir) {
+                    state.isDoubleElixir = true;
+                    document.getElementById('elixir-bar').classList.add('elixir-double');
+                    announce("DOUBLE ELIXIR!");
+                }
+                if (state.timeLeft <= 0 && !state.suddenDeath) {
+                    if (state.playerCrowns !== state.enemyCrowns) endGame();
+                    else { state.suddenDeath = true; announce("SUDDEN DEATH"); }
+                }
+                const m = Math.max(0, Math.floor(state.timeLeft / 60));
+                const s = Math.max(0, state.timeLeft % 60);
+                document.getElementById('timer').innerText = state.suddenDeath ? "OVERTIME" : `${m}:${s < 10 ? '0'+s : s}`;
+            }
+
+            let eInc = state.isDoubleElixir ? 0.03 : 0.015;
+            if (state.elixir < 10) state.elixir += eInc;
+            document.getElementById('elixir-fill').style.width = (state.elixir * 10) + "%";
+
+            // AI Logic
+            let aiRate = state.difficulty === 'easy' ? 0.005 : (state.difficulty === 'medium' ? 0.012 : 0.025);
+            if (state.isDoubleElixir) aiRate *= 1.5;
+            if (Math.random() < aiRate) {
+                const keys = Object.keys(CARDS);
+                const k = keys[Math.floor(Math.random()*keys.length)];
+                const card = CARDS[k];
+                if (card.isSpell) {
+                     if(Math.random() < 0.1) state.activeSpells.push(new FireballSpell(Math.random()*300+50, 450 + Math.random()*100));
+                } else if (card.isMulti) {
+                    for(let i=0; i<card.count; i++) 
+                        state.units.push(new Entity(Math.random()*300+50 + (Math.random()-0.5)*40, 50 + (Math.random()-0.5)*40, 'e', card.unitData));
+                } else {
+                    state.units.push(new Entity(Math.random()*300+50, 100, 'e', card));
+                }
+            }
+
+            ctx.fillStyle = state.map.bg; ctx.fillRect(0, 0, 400, 600);
+            ctx.fillStyle = state.map.river; ctx.fillRect(0, 280, 400, 40);
+            ctx.fillStyle = state.map.bridge; ctx.fillRect(60, 270, 50, 60); ctx.fillRect(290, 270, 50, 60);
+            
+            const selKey = state.selectedCard !== null ? state.hand[state.selectedCard] : null;
+            if (selKey && !CARDS[selKey].isSpell) { ctx.fillStyle = "rgba(255,0,0,0.15)"; ctx.fillRect(0, 0, 400, 300); }
+
+            state.towers.forEach(t => { t.update(); t.draw(); });
+            state.units = state.units.filter(u => u.alive);
+            state.units.forEach(u => { u.update(); u.draw(); });
+            state.activeSpells = state.activeSpells.filter(s => s.timer > 0);
+            state.activeSpells.forEach(s => { s.update(); s.draw(); });
+
+            renderHand();
+            requestAnimationFrame(tick);
+        }
+
+        function renderHand() {
+            const container = document.getElementById('hand');
+            const handHTML = state.hand.map((key, i) => {
+                const card = CARDS[key];
+                return `<div class="card ${state.selectedCard === i ? 'selected' : ''} ${state.elixir < card.cost ? 'disabled' : ''}" onclick="window.selectCard(${i})">
+                            <div class="cost-tag">${card.cost}</div>
+                            <div style="font-size:35px">${card.icon}</div>
+                            <div style="font-size:10px; font-weight:bold">${card.name}</div>
+                        </div>`;
+            }).join('');
+            if (container.innerHTML !== handHTML) container.innerHTML = handHTML;
+
+            const nextKey = state.deck[0];
+            const nextPreview = document.getElementById('next-preview');
+            nextPreview.innerHTML = `<div style="font-size:25px">${CARDS[nextKey].icon}</div>`;
+        }
+
+        window.selectCard = (i) => { if (state.elixir >= CARDS[state.hand[i]].cost) state.selectedCard = i; };
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (state.selectedCard === null) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            const key = state.hand[state.selectedCard];
+            const card = CARDS[key];
+
+            if (!card.isSpell && y < 300) return;
+
+            state.elixir -= card.cost;
+            if (card.isSpell) {
+                state.activeSpells.push(new FireballSpell(x, y));
+            } else if (card.isMulti) {
+                for(let i=0; i<card.count; i++) {
+                    const ox = Math.cos(i * (Math.PI*2/card.count)) * 30;
+                    const oy = Math.sin(i * (Math.PI*2/card.count)) * 30;
+                    state.units.push(new Entity(x + ox, y + oy, 'p', card.unitData));
+                }
+            } else {
+                state.units.push(new Entity(x, y, 'p', card));
+            }
+
+            // Cycle cards
+            const playedKey = state.hand.splice(state.selectedCard, 1)[0];
+            state.deck.push(playedKey);
+            state.hand.push(state.deck.shift());
+            state.selectedCard = null;
+        });
+
+        function updateScore() {
+            document.getElementById('p-score').innerText = state.playerCrowns;
+            document.getElementById('e-score').innerText = state.enemyCrowns;
+        }
+
+        function endGame() {
+            state.running = false;
+            const win = state.playerCrowns > state.enemyCrowns;
+            document.getElementById('result-text').innerText = win ? "ROYAL VICTORY" : "ROYAL DEFEAT";
+            document.getElementById('score-text').innerText = `${state.playerCrowns} - ${state.enemyCrowns}`;
+            let crowns = ""; for(let i=0; i<state.playerCrowns; i++) crowns += "👑 ";
+            document.getElementById('crown-icons').innerText = crowns || "💀";
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
